@@ -82,8 +82,9 @@ export function RadarMap({ reports, cleanStops, raids }: RadarMapProps) {
                 className="w-full h-full z-0"
             >
                 <TileLayer
-                    attribution='&copy; OpenStreetMap &copy; CARTO'
-                    url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+                    attribution='&copy; OpenStreetMap contributors'
+                    url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    className="eco-dark-tiles"
                 />
 
                 {userPos && <Marker position={userPos} icon={userIcon} />}
