@@ -82,9 +82,8 @@ export function RadarMap({ reports, cleanStops, raids }: RadarMapProps) {
                 className="w-full h-full z-0"
             >
                 <TileLayer
-                    attribution='&copy; OpenStreetMap contributors'
-                    url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-                    className="eco-dark-tiles"
+                    attribution='&copy; Esri &copy; OpenStreetMap contributors'
+                    url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
                 />
 
                 {userPos && <Marker position={userPos} icon={userIcon} />}
