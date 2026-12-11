@@ -83,7 +83,7 @@ export function RadarMap({ reports, cleanStops, raids }: RadarMapProps) {
             >
                 <TileLayer
                     attribution='&copy; OpenStreetMap contributors'
-                    url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    url="https://eco-radar-7q4v6ysq8-mattias-projects-6c71fe43.vercel.app/"
                     className="eco-dark-tiles"
                 />
 
