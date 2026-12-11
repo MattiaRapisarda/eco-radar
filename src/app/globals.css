@@ -1,26 +1,35 @@
 @import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --bg-dark: #0B1310;
+  --surface-dark: #14221D;
+  --border-dark: #233B32;
+  --neon-green: #00E676;
+  --ionian-blue: #38BDF8;
+  --radar-red: #FF5252;
+  --epic-amber: #F59E0B;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg-dark);
+  color: #F0FDF4;
+  overflow-x: hidden;
+}
+
+/* Animazione segnale radar utente */
+@keyframes pulse-radar {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.9;
+  }
+
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+.radar-ping {
+  animation: pulse-radar 2s infinite ease-out;
 }
