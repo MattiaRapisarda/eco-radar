@@ -2,6 +2,8 @@ import { Suspense } from 'react';
 import HomeClient from '@/components/HomeClient';
 import { Radar } from 'lucide-react';
 
+export const dynamic = 'force-dynamic';
+
 export default function Page() {
   return (
     <Suspense
