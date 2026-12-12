@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 
-export async function createServerSupabaseClient() {
+export async function createClient() {
     const cookieStore = await cookies();
 
     return createServerClient(
@@ -18,7 +18,7 @@ export async function createServerSupabaseClient() {
                             cookieStore.set(name, value, options)
                         );
                     } catch {
-                        // Ignora se chiamato da un Server Component
+                        // Ignorato se chiamato da un Server Component in sola lettura
                     }
                 },
             },

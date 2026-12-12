@@ -2,47 +2,61 @@
 @import "leaflet/dist/leaflet.css";
 
 :root {
-  --bg-dark: #0B1310;
-  --surface-dark: #14221D;
-  --border-dark: #233B32;
-  --neon-green: #00E676;
-  --ionian-blue: #38BDF8;
-  --radar-red: #FF5252;
-  --epic-amber: #F59E0B;
+  --bg-canvas: #FAF8F3;
+  --surface-paper: #FFFFFF;
+  --surface-sand: #F3EFE6;
+  --border-stone: #E2DDD2;
+  --ink-forest: #17261E;
+  --ink-muted: #5C6B63;
+  --emerald-trail: #1E6F46;
+  --emerald-light: #E6F4EC;
+  --coral-alert: #D93848;
+  --water-blue: #0284C7;
+  --amber-raid: #D97706;
 }
 
 body {
-  background-color: var(--bg-dark);
-  color: #F0FDF4;
+  background-color: var(--bg-canvas);
+  color: var(--ink-forest);
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
-@keyframes pulse-radar {
+/* Animazione segnale bussola utente */
+@keyframes pulse-compass {
   0% {
-    transform: scale(0.8);
-    opacity: 0.9;
+    transform: scale(0.85);
+    opacity: 0.75;
   }
 
   100% {
-    transform: scale(2.6);
+    transform: scale(2.4);
     opacity: 0;
   }
 }
 
-.radar-ping {
-  animation: pulse-radar 2s infinite ease-out;
+.compass-ping {
+  animation: pulse-compass 2.2s infinite ease-out;
 }
 
+/* Contenitore mappa Leaflet */
 .leaflet-container {
   width: 100%;
   height: 100%;
-  background-color: #0B1310 !important;
+  background-color: #DCE7E2 !important;
   z-index: 0;
+  font-family: inherit !important;
 }
 
-/* Impedisce a Tailwind v4 di nascondere o ridimensionare le tessere Leaflet */
+/* Compatibilità tessere Leaflet con Tailwind CSS v4 */
 .leaflet-container img,
 .leaflet-tile-pane img {
   max-width: none !important;
   max-height: none !important;
+}
+
+/* Rimuove stili predefiniti dei divIcon di Leaflet */
+.custom-expedition-pin {
+  background: transparent !important;
+  border: none !important;
 }
