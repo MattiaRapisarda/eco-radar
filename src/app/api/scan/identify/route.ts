@@ -8,7 +8,7 @@ interface SpeciesCatalogItem {
     category: string;
     rarity: string;
     xp_report: number;
-    hazard_level: number | null;
+    hint: string;
 }
 
 export async function POST(req: Request) {
@@ -29,44 +29,58 @@ export async function POST(req: Request) {
             return NextResponse.json({ error: 'Immagine mancante.' }, { status: 400 });
         }
 
-        // Carica il catalogo specie per vincolare la classificazione AI agli species_id reali
+        const geminiKey = process.env.GEMINI_API_KEY;
+        if (!geminiKey) {
+            return NextResponse.json(
+                { error: 'Chiave GEMINI_API_KEY non configurata sul server (.env.local).' },
+                { status: 503 }
+            );
+        }
+
         const { data, error: dbError } = await supabase
             .from('codex_species')
-            .select('species_id, dex_number, name, category, rarity, xp_report, hazard_level')
+            .select('species_id, dex_number, name, category, rarity, xp_report, hint')
             .order('dex_number', { ascending: true });
 
         const speciesList = (data as SpeciesCatalogItem[] | null) ?? [];
 
         if (dbError || speciesList.length === 0) {
             return NextResponse.json(
-                { error: 'Catalogo specie non disponibile.' },
+                { error: 'Catalogo specie non disponibile nel database.' },
                 { status: 500 }
             );
         }
 
-        const geminiKey = process.env.GEMINI_API_KEY;
+        const base64Clean = imageBase64.replace(/^data:image\/\w+;base64,/, '');
+        const catalogPrompt = speciesList
+            .map(
+                (s) =>
+                    `species_id: "${s.species_id}" | #${s.dex_number} | Nome: "${s.name}" | Categoria: "${s.category}" | Dettagli: "${s.hint}"`
+            )
+            .join('\n');
 
-        // Se GEMINI_API_KEY è configurata, esegue l'analisi visiva multimodale
-        if (geminiKey) {
-            const base64Clean = imageBase64.replace(/^data:image\/\w+;base64,/, '');
-            const catalogPrompt = speciesList
-                .map(
-                    (s) =>
-                        `ID: "${s.species_id}" | #${s.dex_number} | Nome: "${s.name}" | Categoria: "${s.category}"`
-                )
-                .join('\n');
+        const prompt = `Sei il sistema di visione artificiale di Eco-Radar.
+Analizza questa foto scattata sul campo.
+1. Verifica se nell'immagine è presente un rifiuto abbandonato, un oggetto disperso o un degrado ambientale. Se la foto è buia, sfocata o non mostra alcun rifiuto (es. solo pavimento vuoto, selfie, schermo nero), imposta "is_waste": false.
+2. Se è presente un rifiuto, associalo allo "species_id" più coerente scelto ESCLUSIVAMENTE dalla lista ufficiale qui sotto.
 
-            const prompt = `Sei il sistema di riconoscimento ambientale di Eco-Radar.
-Analizza la foto scattata sul campo e identifica il rifiuto abbandonato principale.
-Scegli ESCLUSIVAMENTE uno degli ID presenti nel catalogo qui sotto.
-Rispondi SOLO con un oggetto JSON valido nel formato:
-{"species_id": "<ID_ESATTO>", "confidence": <numero tra 0 e 1>, "notes": "<breve nota di 1 frase sul rifiuto rilevato>"}
+Rispondi SOLO con un oggetto JSON valido in questo formato esatto:
+{
+  "is_waste": true,
+  "species_id": "<species_id_esatto>",
+  "confidence": 0.92,
+  "notes": "<breve descrizione di 1 frase del rifiuto identificato>"
+}
 
 Catalogo ufficiale:
 ${catalogPrompt}`;
 
+        const modelsToTry = ['gemini-2.5-flash', 'gemini-2.0-flash'];
+        let lastErrorDetail = '';
+
+        for (const model of modelsToTry) {
             const aiRes = await fetch(
-                `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiKey}`,
+                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${geminiKey}`,
                 {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
@@ -85,49 +99,63 @@ ${catalogPrompt}`;
                             },
                         ],
                         generationConfig: {
-                            temperature: 0.2,
+                            temperature: 0.1,
                             responseMimeType: 'application/json',
                         },
                     }),
                 }
             );
 
-            if (aiRes.ok) {
-                const aiJson = await aiRes.json();
-                const rawText =
-                    aiJson?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+            if (!aiRes.ok) {
+                lastErrorDetail = await aiRes.text();
+                continue;
+            }
 
-                try {
-                    const parsed = JSON.parse(rawText);
-                    const matched = speciesList.find(
-                        (s) => s.species_id === parsed.species_id
+            const aiJson = await aiRes.json();
+            const rawText = aiJson?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+
+            try {
+                const parsed = JSON.parse(rawText);
+
+                if (parsed.is_waste === false) {
+                    return NextResponse.json(
+                        {
+                            error:
+                                parsed.notes ||
+                                'Nessun rifiuto rilevato nello scatto. Inquadra più da vicino il reperto e riprova.',
+                        },
+                        { status: 422 }
                     );
-                    if (matched) {
-                        return NextResponse.json({
-                            species_id: matched.species_id,
-                            confidence:
-                                typeof parsed.confidence === 'number' ? parsed.confidence : 0.85,
-                            notes: parsed.notes || 'Reperto identificato automaticamente.',
-                            ai_enabled: true,
-                        });
-                    }
-                } catch {
-                    // Prosegue verso il fallback manuale se la risposta JSON non è valida
                 }
+
+                const matched = speciesList.find(
+                    (s) => String(s.species_id).trim() === String(parsed.species_id).trim()
+                );
+
+                if (matched) {
+                    return NextResponse.json({
+                        species_id: matched.species_id,
+                        confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0.85,
+                        notes: parsed.notes || 'Reperto catalogato automaticamente.',
+                    });
+                }
+            } catch {
+                lastErrorDetail = 'Risposta JSON AI non valida';
             }
         }
 
-        // Fallback se GEMINI_API_KEY non è configurata o l'AI non trova corrispondenza
-        return NextResponse.json({
-            species_id: speciesList[0].species_id,
-            confidence: 0,
-            notes: 'Seleziona o conferma la specie dal catalogo qui sotto.',
-            ai_enabled: false,
-        });
+        console.error('Errore Gemini API:', lastErrorDetail);
+        return NextResponse.json(
+            {
+                error:
+                    'Impossibile classificare lo scatto automaticamente. Verifica la connessione o riprova con una luce migliore.',
+            },
+            { status: 502 }
+        );
     } catch (err) {
         console.error('Errore /api/scan/identify:', err);
         return NextResponse.json(
-            { error: 'Errore interno durante l’analisi dello scatto.' },
+            { error: 'Errore interno durante la scansione automatica.' },
             { status: 500 }
         );
     }
