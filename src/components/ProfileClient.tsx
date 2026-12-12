@@ -10,7 +10,6 @@ import { calculateLevelInfo, getUserBadges, getEffectiveStreak } from '@/lib/gam
 import {
     Compass,
     Flame,
-    Backpack,
     BookOpen,
     Flag,
     Camera,
@@ -31,9 +30,10 @@ import {
     AlertTriangle,
 } from 'lucide-react';
 
-interface UserCodexEntry {
+interface UserDexEntry {
     species_id: string;
-    times_found: number;
+    found_count: number;
+    last_photo_url?: string | null;
     first_found_at: string;
     codex_species?: {
         dex_number: number;
@@ -51,9 +51,10 @@ export default function ProfileClient() {
     const [userEmail, setUserEmail] = useState<string>('');
     const [profile, setProfile] = useState<Profile | null>(null);
     const [unlockedCount, setUnlockedCount] = useState(0);
+    const [totalSpeciesCount, setTotalSpeciesCount] = useState(101);
     const [reportsCount, setReportsCount] = useState(0);
     const [raidsCount, setRaidsCount] = useState(0);
-    const [recentDiscoveries, setRecentDiscoveries] = useState<UserCodexEntry[]>([]);
+    const [recentDiscoveries, setRecentDiscoveries] = useState<UserDexEntry[]>([]);
     const [recentReports, setRecentReports] = useState<TrashReport[]>([]);
 
     // Stato modifica nickname
@@ -98,25 +99,34 @@ export default function ProfileClient() {
 
                 setUserEmail(user.email || '');
 
-                const [profRes, codexRes, reportsRes, raidsRes] = await Promise.all([
-                    supabase.from('profiles').select('*').eq('id', user.id).single(),
-                    supabase
-                        .from('user_codex')
-                        .select(
-                            'species_id, times_found, first_found_at, codex_species(dex_number, name, category, rarity)'
-                        )
-                        .eq('user_id', user.id)
-                        .order('first_found_at', { ascending: false }),
-                    supabase
-                        .from('trash_reports')
-                        .select('*, codex_species(*)')
-                        .eq('user_id', user.id)
-                        .order('created_at', { ascending: false }),
-                    supabase
-                        .from('clean_raid_participants')
-                        .select('*', { count: 'exact', head: true })
-                        .eq('user_id', user.id),
-                ]);
+                const [profRes, dexRes, reportsRes, completedRaidsRes, speciesCountRes] =
+                    await Promise.all([
+                        supabase.from('profiles').select('*').eq('id', user.id).single(),
+                        supabase
+                            .from('user_dex')
+                            .select(
+                                'species_id, found_count, last_photo_url, first_found_at, codex_species(dex_number, name, category, rarity)'
+                            )
+                            .eq('user_id', user.id)
+                            .order('first_found_at', { ascending: false }),
+                        supabase
+                            .from('trash_reports')
+                            .select('*, codex_species(*)')
+                            .eq('user_id', user.id)
+                            .order('created_at', { ascending: false }),
+                        // Conta solo i Clean Raid effettivamente conclusi e confermati
+                        supabase
+                            .from('raid_participants')
+                            .select('raid_id, clean_raids!inner(status)', {
+                                count: 'exact',
+                                head: true,
+                            })
+                            .eq('user_id', user.id)
+                            .eq('clean_raids.status', 'completed'),
+                        supabase
+                            .from('codex_species')
+                            .select('*', { count: 'exact', head: true }),
+                    ]);
 
                 if (profRes.data) {
                     const p = profRes.data as Profile;
@@ -124,8 +134,8 @@ export default function ProfileClient() {
                     setNicknameInput(p.nickname || '');
                 }
 
-                if (codexRes.data) {
-                    const entries = codexRes.data as unknown as UserCodexEntry[];
+                if (dexRes.data) {
+                    const entries = dexRes.data as unknown as UserDexEntry[];
                     setUnlockedCount(entries.length);
                     setRecentDiscoveries(entries.slice(0, 4));
                 }
@@ -136,7 +146,11 @@ export default function ProfileClient() {
                     setRecentReports(reps.slice(0, 3));
                 }
 
-                setRaidsCount(raidsRes.count || 0);
+                setRaidsCount(completedRaidsRes.count || 0);
+
+                if (typeof speciesCountRes.count === 'number' && speciesCountRes.count > 0) {
+                    setTotalSpeciesCount(speciesCountRes.count);
+                }
             } finally {
                 setLoading(false);
             }
@@ -260,7 +274,8 @@ export default function ProfileClient() {
         );
     }
 
-    const levelInfo = calculateLevelInfo(profile?.xp ?? 0);
+    const totalXp = profile?.total_xp ?? 0;
+    const levelInfo = calculateLevelInfo(totalXp);
     const activeStreak = getEffectiveStreak(profile?.streak_days, profile?.last_activity_date);
     const badges = getUserBadges({
         unlockedCount,
@@ -380,7 +395,7 @@ export default function ProfileClient() {
                         </div>
                     </div>
 
-                    {/* Pillole Streak & Eco-Punti */}
+                    {/* Pillole Streak & XP Totali */}
                     <div className="grid grid-cols-2 gap-2.5">
                         <div className="bg-[#F3EFE6] border border-[#E2DDD2] rounded-2xl px-3 py-2.5 flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-xl bg-white flex items-center justify-center text-[#D97706] shrink-0">
@@ -396,13 +411,13 @@ export default function ProfileClient() {
 
                         <div className="bg-[#F3EFE6] border border-[#E2DDD2] rounded-2xl px-3 py-2.5 flex items-center gap-2.5">
                             <div className="w-8 h-8 rounded-xl bg-white flex items-center justify-center text-[#1E6F46] shrink-0">
-                                <Backpack className="w-4 h-4" />
+                                <Sparkles className="w-4 h-4" />
                             </div>
                             <div>
                                 <div className="text-sm font-extrabold text-[#17261E]">
-                                    {profile?.eco_points ?? 0} Punti
+                                    {totalXp.toLocaleString('it-IT')} XP
                                 </div>
-                                <div className="text-[10px] font-semibold text-[#5C6B63]">Eco-Punti zaino</div>
+                                <div className="text-[10px] font-semibold text-[#5C6B63]">Esperienza zaino</div>
                             </div>
                         </div>
                     </div>
@@ -415,7 +430,9 @@ export default function ProfileClient() {
                         className="bg-white border border-[#E2DDD2] rounded-2xl p-3 text-center hover:border-[#1E6F46] transition"
                     >
                         <BookOpen className="w-5 h-5 text-[#1E6F46] mx-auto mb-1" />
-                        <div className="text-base font-black text-[#17261E]">{unlockedCount}/100</div>
+                        <div className="text-base font-black text-[#17261E]">
+                            {unlockedCount}/{totalSpeciesCount}
+                        </div>
                         <div className="text-[10px] font-bold text-[#5C6B63] uppercase">Eco-Dex</div>
                     </Link>
 
@@ -434,7 +451,7 @@ export default function ProfileClient() {
                     >
                         <Flag className="w-5 h-5 text-[#D97706] mx-auto mb-1" />
                         <div className="text-base font-black text-[#17261E]">{raidsCount}</div>
-                        <div className="text-[10px] font-bold text-[#5C6B63] uppercase">Clean Raid</div>
+                        <div className="text-[10px] font-bold text-[#5C6B63] uppercase">Raid Svolti</div>
                     </Link>
                 </section>
 
@@ -455,8 +472,8 @@ export default function ProfileClient() {
                             <div
                                 key={badge.id}
                                 className={`rounded-2xl p-2.5 border text-center transition ${badge.unlocked
-                                        ? 'bg-[#FAF8F3] border-[#1E6F46]/40 shadow-xs'
-                                        : 'bg-[#F3EFE6]/50 border-[#E2DDD2] opacity-55 grayscale'
+                                    ? 'bg-[#FAF8F3] border-[#1E6F46]/40 shadow-xs'
+                                    : 'bg-[#F3EFE6]/50 border-[#E2DDD2] opacity-55 grayscale'
                                     }`}
                             >
                                 <div className="text-2xl mb-1">{badge.icon}</div>
@@ -504,7 +521,7 @@ export default function ProfileClient() {
                                         </div>
                                     </div>
                                     <span className="bg-white border border-[#E2DDD2] text-[#17261E] text-[11px] font-extrabold px-2.5 py-1 rounded-xl">
-                                        x{item.times_found}
+                                        x{item.found_count}
                                     </span>
                                 </div>
                             ))}
@@ -732,7 +749,7 @@ export default function ProfileClient() {
                 </div>
             )}
 
-            <BottomNav unlockedCount={unlockedCount} totalSpecies={100} />
+            <BottomNav unlockedCount={unlockedCount} totalSpecies={totalSpeciesCount} />
         </div>
     );
 }

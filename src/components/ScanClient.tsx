@@ -110,7 +110,7 @@ export default function ScanClient() {
     const [userId, setUserId] = useState<string | null>(null);
     const [profile, setProfile] = useState<Profile | null>(null);
     const [speciesMap, setSpeciesMap] = useState<Record<string, CodexSpecies>>({});
-    const [totalSpeciesCount, setTotalSpeciesCount] = useState<number>(100);
+    const [totalSpeciesCount, setTotalSpeciesCount] = useState<number>(101);
     const [unlockedIds, setUnlockedIds] = useState<Set<string>>(new Set());
 
     // Stato GPS
@@ -126,10 +126,11 @@ export default function ScanClient() {
     // Risultato finale
     const [resultSummary, setResultSummary] = useState<{
         species: CodexSpecies;
+        detectedLabel: string;
         aiNotes: string;
         confidence: number;
         earnedXp: number;
-        earnedPoints: number;
+        foundCount: number;
         isFirstDiscovery: boolean;
         newStreak: number;
         newLevel: number;
@@ -175,13 +176,13 @@ export default function ScanClient() {
 
                     const [profRes, dexRes] = await Promise.all([
                         supabase.from('profiles').select('*').eq('id', user.id).single(),
-                        supabase.from('user_codex').select('species_id').eq('user_id', user.id),
+                        supabase.from('user_dex').select('species_id').eq('user_id', user.id),
                     ]);
 
                     if (profRes.data) setProfile(profRes.data as Profile);
                     if (dexRes.data) {
                         const rows = dexRes.data as { species_id: string }[];
-                        setUnlockedIds(new Set(rows.map((r) => String(r.species_id))));
+                        setUnlockedIds(new Set(rows.map((r) => String(r.species_id).trim())));
                     }
                 }
 
@@ -194,7 +195,7 @@ export default function ScanClient() {
                     const typedSpecies = spData as CodexSpecies[];
                     const map: Record<string, CodexSpecies> = {};
                     for (const sp of typedSpecies) {
-                        map[String(sp.species_id)] = sp;
+                        map[String(sp.species_id).trim()] = sp;
                     }
                     setSpeciesMap(map);
                     setTotalSpeciesCount(typedSpecies.length);
@@ -210,7 +211,7 @@ export default function ScanClient() {
     // Pipeline unica: Scatto -> Riconoscimento AI -> Salvataggio automatico
     const handleAutomaticScan = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
-        e.target.value = ''; // Permette di riscattare subito in caso di errore
+        e.target.value = '';
         if (!file) return;
 
         if (!userId || !profile) {
@@ -247,12 +248,32 @@ export default function ScanClient() {
                 );
             }
 
-            const identifiedSpecies = speciesMap[String(aiData.species_id)];
+            const rawSpeciesId = String(aiData.species_id).trim();
+            let identifiedSpecies: CodexSpecies | undefined = speciesMap[rawSpeciesId];
+
+            // Fallback dinamico dal DB (es. per UNLISTED_WASTE aggiunta dopo l'apertura della pagina)
+            if (!identifiedSpecies) {
+                const { data: freshSpecies } = await supabase
+                    .from('codex_species')
+                    .select('*')
+                    .eq('species_id', rawSpeciesId)
+                    .maybeSingle();
+
+                if (freshSpecies) {
+                    identifiedSpecies = freshSpecies as CodexSpecies;
+                    setSpeciesMap((prev) => ({
+                        ...prev,
+                        [String(identifiedSpecies!.species_id).trim()]: identifiedSpecies!,
+                    }));
+                    setTotalSpeciesCount((prev) => Math.max(prev, Object.keys(speciesMap).length + 1));
+                }
+            }
+
             if (!identifiedSpecies) {
                 throw new Error('Specie restituita non trovata nel catalogo locale.');
             }
 
-            // 3. Salvataggio automatico su Storage e Database
+            // 3. Upload foto su Storage 'reports' e inserimento in 'trash_reports'
             setPipelineStep('saving');
 
             const filePath = `${userId}/${Date.now()}-${identifiedSpecies.species_id}.jpg`;
@@ -271,81 +292,110 @@ export default function ScanClient() {
                 .from('reports')
                 .getPublicUrl(filePath);
 
+            const photoUrl = publicUrlData.publicUrl;
+
             const { error: reportError } = await supabase.from('trash_reports').insert({
                 user_id: userId,
                 species_id: identifiedSpecies.species_id,
                 lat: coords.lat,
                 lng: coords.lng,
-                photo_url: publicUrlData.publicUrl,
-                status: 'active',
+                photo_url: photoUrl,
+                status: 'open',
             });
 
             if (reportError) {
                 throw new Error(`Registrazione segnalazione fallita: ${reportError.message}`);
             }
 
-            // 4. Aggiornamento Eco-Dex utente
-            const { data: existingEntry } = await supabase
-                .from('user_codex')
-                .select('id, times_found')
+            // 4. Aggiornamento tabella user_dex (found_count, last_photo_url, last_found_at)
+            const { data: existingEntry, error: fetchDexError } = await supabase
+                .from('user_dex')
+                .select('found_count')
                 .eq('user_id', userId)
                 .eq('species_id', identifiedSpecies.species_id)
                 .maybeSingle();
 
-            const isFirstDiscovery = !existingEntry;
-
-            if (isFirstDiscovery) {
-                await supabase.from('user_codex').insert({
-                    user_id: userId,
-                    species_id: identifiedSpecies.species_id,
-                    times_found: 1,
-                });
-            } else {
-                await supabase
-                    .from('user_codex')
-                    .update({ times_found: (existingEntry.times_found ?? 1) + 1 })
-                    .eq('id', existingEntry.id);
+            if (fetchDexError) {
+                throw new Error(`Lettura Eco-Dex fallita: ${fetchDexError.message}`);
             }
 
-            // 5. Calcolo XP, Eco-Punti e Streak
+            const isFirstDiscovery = !existingEntry;
+            const newFoundCount = isFirstDiscovery ? 1 : (existingEntry.found_count ?? 1) + 1;
+
+            if (isFirstDiscovery) {
+                const { error: insertDexError } = await supabase.from('user_dex').insert({
+                    user_id: userId,
+                    species_id: identifiedSpecies.species_id,
+                    found_count: 1,
+                    last_photo_url: photoUrl,
+                });
+
+                if (insertDexError) {
+                    throw new Error(`Sblocco Eco-Dex fallito: ${insertDexError.message}`);
+                }
+            } else {
+                const { error: updateDexError } = await supabase
+                    .from('user_dex')
+                    .update({
+                        found_count: newFoundCount,
+                        last_photo_url: photoUrl,
+                        last_found_at: new Date().toISOString(),
+                    })
+                    .eq('user_id', userId)
+                    .eq('species_id', identifiedSpecies.species_id);
+
+                if (updateDexError) {
+                    throw new Error(`Aggiornamento Eco-Dex fallito: ${updateDexError.message}`);
+                }
+            }
+
+            // 5. Calcolo e salvataggio total_xp e streak su profiles
             const baseXp = getSpeciesBaseXp(identifiedSpecies);
             const earnedXp = calculateEarnedXp(baseXp, isFirstDiscovery);
-            const earnedPoints = isFirstDiscovery ? 25 : 10;
 
-            const updatedXp = (profile.xp ?? 0) + earnedXp;
-            const updatedPoints = (profile.eco_points ?? 0) + earnedPoints;
+            const updatedTotalXp = (profile.total_xp ?? 0) + earnedXp;
             const streakData = computeUpdatedStreak(
                 profile.streak_days,
                 profile.last_activity_date
             );
 
-            await supabase
+            const { error: profileUpdateError } = await supabase
                 .from('profiles')
                 .update({
-                    xp: updatedXp,
-                    eco_points: updatedPoints,
+                    total_xp: updatedTotalXp,
                     streak_days: streakData.streak_days,
                     last_activity_date: streakData.last_activity_date,
                 })
                 .eq('id', userId);
 
-            const newLevelInfo = calculateLevelInfo(updatedXp);
+            if (profileUpdateError) {
+                throw new Error(`Aggiornamento XP profilo fallito: ${profileUpdateError.message}`);
+            }
 
-            setUnlockedIds((prev) => new Set(prev).add(String(identifiedSpecies.species_id)));
+            const newLevelInfo = calculateLevelInfo(updatedTotalXp);
+
+            setUnlockedIds((prev) =>
+                new Set(prev).add(String(identifiedSpecies!.species_id).trim())
+            );
             setProfile({
                 ...profile,
-                xp: updatedXp,
-                eco_points: updatedPoints,
+                total_xp: updatedTotalXp,
                 streak_days: streakData.streak_days,
                 last_activity_date: streakData.last_activity_date,
             });
 
+            const detectedLabel =
+                identifiedSpecies.species_id === 'UNLISTED_WASTE' && aiData.detected_label
+                    ? `${identifiedSpecies.name} (${aiData.detected_label})`
+                    : identifiedSpecies.name;
+
             setResultSummary({
                 species: identifiedSpecies,
+                detectedLabel,
                 aiNotes: aiData.notes || 'Rifiuto classificato automaticamente.',
                 confidence: typeof aiData.confidence === 'number' ? aiData.confidence : 0.85,
                 earnedXp,
-                earnedPoints,
+                foundCount: newFoundCount,
                 isFirstDiscovery,
                 newStreak: streakData.streak_days,
                 newLevel: newLevelInfo.level,
@@ -441,7 +491,7 @@ export default function ScanClient() {
 
                             <h2 className="text-lg font-extrabold text-[#17261E] pt-1">
                                 #{String(resultSummary.species.dex_number).padStart(3, '0')} •{' '}
-                                {resultSummary.species.name}
+                                {resultSummary.detectedLabel}
                             </h2>
                             <p className="text-xs font-semibold text-[#5C6B63]">
                                 {resultSummary.species.category} • {resultSummary.species.rarity}
@@ -452,7 +502,7 @@ export default function ScanClient() {
                             <div className="rounded-2xl overflow-hidden border border-[#E2DDD2] aspect-16/9 max-h-44 mx-auto">
                                 <img
                                     src={photoPreview}
-                                    alt={resultSummary.species.name}
+                                    alt={resultSummary.detectedLabel}
                                     className="w-full h-full object-cover"
                                 />
                             </div>
@@ -478,9 +528,9 @@ export default function ScanClient() {
                             </div>
 
                             <div className="bg-[#FAF8F3] border border-[#E2DDD2] rounded-2xl p-3">
-                                <div className="text-[10px] font-bold text-[#5C6B63] uppercase">Eco-Punti</div>
+                                <div className="text-[10px] font-bold text-[#5C6B63] uppercase">Trovati</div>
                                 <div className="text-sm font-black text-[#1E6F46] mt-0.5">
-                                    +{resultSummary.earnedPoints}
+                                    x{resultSummary.foundCount}
                                 </div>
                             </div>
 

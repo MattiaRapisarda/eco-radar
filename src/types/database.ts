@@ -1,13 +1,12 @@
 export interface Profile {
     id: string;
-    nickname: string | null;
-    avatar_url?: string | null;
-    xp?: number;
-    streak_days?: number;
-    last_activity_date?: string | null;
-    eco_points?: number;
+    nickname: string;
+    email: string;
+    total_xp: number;
     role?: string;
     created_at?: string;
+    streak_days: number;
+    last_activity_date: string | null;
 }
 
 export interface CodexSpecies {
@@ -24,6 +23,15 @@ export interface CodexSpecies {
     hazard_level?: number | null;
 }
 
+export interface UserDexEntry {
+    user_id: string;
+    species_id: string;
+    found_count: number;
+    last_photo_url: string | null;
+    first_found_at: string;
+    last_found_at: string;
+}
+
 export interface TrashReport {
     id: string;
     user_id: string;
@@ -31,7 +39,7 @@ export interface TrashReport {
     lat: number;
     lng: number;
     photo_url: string;
-    status: 'active' | 'cleaned' | string;
+    status: 'open' | 'cleaned' | string;
     created_at?: string;
     cleaned_at?: string | null;
     cleaned_by?: string | null;
@@ -45,18 +53,22 @@ export interface TrashReport {
 export interface CleanStop {
     id: string;
     name: string;
-    stop_type: string;
+    stop_type: string | null;
     lat: number;
     lng: number;
 }
 
 export interface CleanRaid {
     id: string;
-    title: string;
+    creator_id: string;
     municipality_name: string;
+    title: string;
+    description?: string | null;
     lat: number;
     lng: number;
     status: string;
     event_date?: string | null;
     meeting_point?: string | null;
+    bags_collected?: number;
+    summary_photo_url?: string | null;
 }

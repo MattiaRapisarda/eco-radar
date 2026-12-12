@@ -37,7 +37,7 @@ export function BottomNav({ unlockedCount = 0, totalSpecies = 100 }: BottomNavPr
                         }`}
                 >
                     <Flag className="w-5 h-5" strokeWidth={isActive('/raids') ? 2.4 : 1.9} />
-                    <span className="text-[10px] tracking-tight uppercase">Missioni</span>
+                    <span className="text-[10px] tracking-tight uppercase">Raid</span>
                 </Link>
 
                 <div className="relative -top-3 flex flex-col items-center">
