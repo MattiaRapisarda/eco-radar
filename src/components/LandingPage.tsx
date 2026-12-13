@@ -4,19 +4,19 @@ import { useState } from 'react';
 import Link from 'next/link';
 import {
     ArrowRight,
-    BookOpen,
+    Award,
     Camera,
     CheckCircle2,
     Compass,
-    Droplets,
     Flag,
     Flame,
+    Gift,
     MapPin,
-    Maximize2,
+    Radar,
     ShieldCheck,
     Sparkles,
+    Store,
     Trophy,
-    Users,
 } from 'lucide-react';
 
 interface LandingPageProps {
@@ -28,80 +28,81 @@ interface LandingPageProps {
     };
 }
 
-type PinPreviewKey = 'discovery' | 'cleaned' | 'raid' | 'stop';
+type FieldMode = 'discovery' | 'cleanup' | 'raid';
 
-const PIN_PREVIEWS: Record<
-    PinPreviewKey,
+const FIELD_MODES: Record<
+    FieldMode,
     {
-        badge: string;
-        badgeClass: string;
-        title: string;
-        meta: string;
-        description: string;
-        xpNote: string;
-        ctaLabel: string;
+        label: string;
+        shortTag: string;
+        headline: string;
+        subline: string;
+        rewardBadge: string;
+        pinAccent: string;
+        ringColor: string;
     }
 > = {
     discovery: {
-        badge: '1ª Scoperta attiva',
-        badgeClass: 'bg-[#FEE2E2] text-[#D93848] border-[#D93848]/30',
-        title: '#014 • Flacone in Plastica',
-        meta: 'Segnalato con Scanner AI • Raggio verifica 60m',
-        description:
-            'Ogni prima segnalazione di una specie sblocca la scheda nell’Eco-Dex e fissa un pin sulla mappa. Chiunque passi sul posto può raccogliere il rifiuto e verificarne la bonifica.',
-        xpNote: '+50 XP Segnalazione • +100 XP Bonifica',
-        ctaLabel: 'Scansiona o Bonifica',
+        label: '1ª Scoperta',
+        shortTag: 'Scanner AI • 101 Specie',
+        headline: 'Fissa il rifiuto sulla mappa',
+        subline:
+            'Inquadri la Specie nell’Eco-Dex, registri la posizione e attivi il punto per la community.',
+        rewardBadge: '+50 XP • Serie attiva',
+        pinAccent: 'bg-[#D93848]',
+        ringColor: 'border-[#D93848]/40',
     },
-    cleaned: {
-        badge: '1ª Scoperta bonificata',
-        badgeClass: 'bg-[#E6F4EC] text-[#1E6F46] border-[#1E6F46]/30',
-        title: '#014 • Area Ripulita',
-        meta: 'Confronto fotografico Prima / Dopo verificato',
-        description:
-            'La pulizia sul posto viene certificata tramite GPS (entro 60m) e scatto fotografico dal vivo. La mappa conserva la memoria storica della bonifica effettuata.',
-        xpNote: '+100 XP accreditati nello zaino',
-        ctaLabel: 'Vedi come funziona',
+    cleanup: {
+        label: 'Bonifica 25m',
+        shortTag: 'Verifica pulizia sul posto',
+        headline: 'Ripulisci e certifica dal vivo',
+        subline:
+            'Entro 25 metri dal punto scatti la foto dell’area ripulita e sblocchi subito i punti.',
+        rewardBadge: '+100 XP Bonifica',
+        pinAccent: 'bg-[#1E6F46]',
+        ringColor: 'border-[#1E6F46]/45',
     },
     raid: {
-        badge: 'Clean Raid • Validato dal Comune',
-        badgeClass: 'bg-[#FEF3C7] text-[#B45309] border-[#F59E0B]/40',
-        title: 'Bonifica Sentiero Fluviale',
-        meta: 'Area operativa: raggio 350 m • 4 segnalazioni incluse',
-        description:
-            'I Clean Raid nascono da una segnalazione attiva, coprono un raggio fino a 1 km e vengono validati dal Comune per garantire il ritiro dei sacchi raccolti.',
-        xpNote: '+150 XP Organizzatore • +100 XP Partecipanti',
-        ctaLabel: 'Esplora i Clean Raid',
-    },
-    stop: {
-        badge: 'Clean Stop • Supporto',
-        badgeClass: 'bg-[#E0F2FE] text-[#0284C7] border-[#0284C7]/30',
-        title: 'Fontana & Punto Deposito Sacchi',
-        meta: 'Infrastruttura territoriale mappata',
-        description:
-            'Punti acqua potabile, isole ecologiche e stazioni di raccolta sacchi segnalati dagli Enti per supportare gli Esploratori durante le uscite e i Clean Raid.',
-        xpNote: 'Indicazioni stradali dirette su mappa',
-        ctaLabel: 'Apri Mappa Radar',
+        label: 'Clean Raid',
+        shortTag: 'Area 50m – 1 km • Comune',
+        headline: 'Guida una bonifica collettiva',
+        subline:
+            'Delimiti l’area operativa, ricevi la validazione del Comune e registri i Raid Svolti.',
+        rewardBadge: 'Attestato + Vantaggi reali',
+        pinAccent: 'bg-[#D97706]',
+        ringColor: 'border-[#D97706]/45',
     },
 };
 
 export function LandingPage({ onExploreMapGuest, stats }: LandingPageProps) {
-    const [selectedPin, setSelectedPin] = useState<PinPreviewKey>('discovery');
-    const activePreview = PIN_PREVIEWS[selectedPin];
+    const [activeMode, setActiveMode] = useState<FieldMode>('cleanup');
+    const [monthlyCleanups, setMonthlyCleanups] = useState<number>(8);
+
+    const currentMode = FIELD_MODES[activeMode];
+    const simulatedXp = monthlyCleanups * 100 + Math.floor(monthlyCleanups / 4) * 150;
+    const explorerRank =
+        simulatedXp >= 1600
+            ? 'Guardiano del Territorio'
+            : simulatedXp >= 800
+                ? 'Sentinella Attiva'
+                : 'Esploratore sul Campo';
 
     return (
-        <div className="min-h-screen bg-[#FAF8F3] text-[#17261E] flex flex-col">
-            {/* Top Bar compatta */}
-            <header className="sticky top-0 z-30 bg-[#FAF8F3]/95 backdrop-blur-md border-b border-[#E2DDD2] px-4 py-3">
-                <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
+        <div className="min-h-screen bg-[#FAF8F3] text-[#17261E] flex flex-col overflow-x-hidden">
+            {/* =================================================================
+          HEADER
+         ================================================================= */}
+            <header className="sticky top-0 z-40 bg-[#FAF8F3]/92 backdrop-blur-md border-b border-[#E2DDD2]">
+                <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
-                        <div className="w-9 h-9 rounded-full bg-[#E6F4EC] border-2 border-[#1E6F46] text-[#1E6F46] flex items-center justify-center shrink-0">
-                            <Compass className="w-4 h-4 stroke-[2.4]" />
+                        <div className="w-9 h-9 rounded-2xl bg-[#1E6F46] text-white flex items-center justify-center shadow-xs">
+                            <Compass className="w-5 h-5 stroke-[2.3]" />
                         </div>
                         <div>
-                            <span className="font-extrabold text-sm text-[#17261E] block leading-tight">
+                            <span className="font-black text-sm tracking-tight text-[#17261E] block leading-none">
                                 Eco-Radar
                             </span>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-[#1E6F46] block">
+                            <span className="text-[10px] font-bold uppercase tracking-widest text-[#1E6F46] block mt-0.5">
                                 Passaporto Spedizione
                             </span>
                         </div>
@@ -111,13 +112,13 @@ export function LandingPage({ onExploreMapGuest, stats }: LandingPageProps) {
                         <button
                             type="button"
                             onClick={onExploreMapGuest}
-                            className="bg-[#F3EFE6] hover:bg-[#E2DDD2] text-[#17261E] text-xs font-bold px-3 py-2 rounded-xl transition cursor-pointer"
+                            className="bg-white hover:bg-[#F3EFE6] text-[#17261E] border border-[#E2DDD2] text-xs font-extrabold px-3 py-2 rounded-xl transition cursor-pointer"
                         >
                             Mappa Live
                         </button>
                         <Link
                             href="/login"
-                            className="bg-[#1E6F46] hover:bg-[#175736] text-white text-xs font-extrabold px-4 py-2 rounded-xl shadow-2xs transition"
+                            className="bg-[#1E6F46] hover:bg-[#175736] text-white text-xs font-extrabold px-4 py-2 rounded-xl shadow-xs transition"
                         >
                             Accedi
                         </Link>
@@ -125,34 +126,32 @@ export function LandingPage({ onExploreMapGuest, stats }: LandingPageProps) {
                 </div>
             </header>
 
-            <main className="flex-1 max-w-2xl mx-auto w-full px-4 pt-6 pb-16 space-y-8">
+            <main className="flex-1 max-w-2xl w-full mx-auto px-4 pt-6 pb-20 space-y-11">
                 {/* =================================================================
-            1. APERTURA EDITORIALE PULITA (SENZA BOX INGLOBANTE)
+            1. HERO CON RADAR OPERATIVO INTERATTIVO
            ================================================================= */}
-                <section className="space-y-4">
-                    <div className="flex flex-wrap items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 bg-[#E6F4EC] border border-[#1E6F46]/25 text-[#1E6F46] text-[10.5px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full">
-                            <Sparkles className="w-3 h-3" />
-                            Esplorazione &amp; Tutela Territoriale
-                        </span>
-                        <span className="inline-flex items-center gap-1 bg-[#F3EFE6] border border-[#E2DDD2] text-[#5C6B63] text-[10.5px] font-bold px-3 py-1 rounded-full">
-                            <ShieldCheck className="w-3.5 h-3.5 text-[#1E6F46]" />
-                            Validazione Comuni
-                        </span>
+                <section className="space-y-5">
+                    <div className="space-y-3">
+                        <div className="inline-flex items-center gap-1.5 bg-[#E6F4EC] border border-[#1E6F46]/25 text-[#1E6F46] text-[10.5px] font-extrabold uppercase tracking-wider px-3 py-1 rounded-full">
+                            <Radar className="w-3.5 h-3.5" />
+                            <span>Esplorazione Civica &amp; Bonifiche</span>
+                        </div>
+
+                        <h1 className="text-3xl sm:text-[42px] font-black text-[#17261E] leading-[1.06] tracking-tight">
+                            Segnala sul campo, ripulisci il territorio,{' '}
+                            <span className="text-[#1E6F46]">ottieni valore vero.</span>
+                        </h1>
+
+                        <p className="text-sm text-[#5C6B63] leading-relaxed max-w-xl">
+                            Eco-Radar unisce mappa territoriale, 101 specie nell&apos;Eco-Dex e Clean
+                            Raid validati dai Comuni. L&apos;Esperienza zaino (XP) che accumuli non resta
+                            chiusa in un punteggio: può diventare agevolazione reale e attestato
+                            digitale.
+                        </p>
                     </div>
 
-                    <h1 className="text-3xl sm:text-4xl font-black text-[#17261E] leading-[1.12] tracking-tight">
-                        Segnala i rifiuti con l&apos;AI, completa l&apos;Eco-Dex e bonifica con i Clean
-                        Raid.
-                    </h1>
-
-                    <p className="text-sm text-[#5C6B63] leading-relaxed max-w-xl">
-                        Eco-Radar trasforma ogni uscita sul territorio in una missione: fotografa una
-                        specie di rifiuto per georeferenziarla sulla mappa, verifica la pulizia sul
-                        posto o organizza un Clean Raid su area vasta insieme al tuo Comune.
-                    </p>
-
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+                    {/* CTA Principali */}
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
                         <Link
                             href="/login"
                             className="bg-[#1E6F46] hover:bg-[#175736] text-white font-extrabold text-xs py-3.5 px-6 rounded-2xl flex items-center justify-center gap-2 shadow-sm transition"
@@ -170,318 +169,252 @@ export function LandingPage({ onExploreMapGuest, stats }: LandingPageProps) {
                             <span>Apri Mappa Territoriale</span>
                         </button>
                     </div>
-                </section>
 
-                {/* =================================================================
-            2. PALCOSCENICO MAPPA INTERATTIVA (TOCCA I PIN PER ESPLORARE)
-           ================================================================= */}
-                <section className="space-y-3">
-                    <div className="flex items-center justify-between px-1">
-                        <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#5C6B63]">
-                            Tocca un pin per scoprire i livelli della mappa
-                        </span>
-                        {stats && (
-                            <span className="text-[11px] font-bold text-[#1E6F46]">
-                                {stats.reportsCount} segnalazioni • {stats.cleanedCount} bonificate
-                            </span>
-                        )}
-                    </div>
-
-                    <div className="bg-white border border-[#E2DDD2] rounded-3xl overflow-hidden shadow-[0_10px_28px_rgba(23,38,30,0.08)]">
-                        {/* Area Mappa Satellitare / Topografica Interattiva */}
-                        <div className="relative h-64 bg-[#E6EFE9] border-b border-[#E2DDD2] p-4 select-none overflow-hidden">
-                            {/* Sfondo cartografico vettoriale */}
+                    {/* Console Radar Interattiva (selettore a 3 modalità sul campo) */}
+                    <div className="bg-white border border-[#E2DDD2] rounded-4xl overflow-hidden shadow-[0_12px_32px_rgba(23,38,30,0.08)]">
+                        <div className="relative h-52 bg-[#E5EFE9] border-b border-[#E2DDD2] p-4 flex flex-col justify-between overflow-hidden">
+                            {/* Reticolo cartografico + onde radar */}
                             <svg
                                 className="absolute inset-0 w-full h-full pointer-events-none"
-                                viewBox="0 0 600 280"
+                                viewBox="0 0 600 220"
                                 fill="none"
                                 preserveAspectRatio="xMidYMid slice"
                             >
-                                <rect width="600" height="280" fill="#E9F1EC" />
-                                {/* Fiume / Costa */}
+                                <rect width="600" height="220" fill="#E8F0EB" />
                                 <path
-                                    d="M-30 220 C 120 190, 240 250, 390 210 C 490 185, 550 215, 630 195 L 630 290 L -30 290 Z"
+                                    d="M-20 175 C 140 148, 280 195, 440 158 C 520 140, 565 162, 620 146 L 620 240 L -20 240 Z"
                                     fill="#CBE3F0"
                                 />
-                                {/* Sentieri e curve altimetriche */}
                                 <path
-                                    d="M-20 65 C 130 25, 270 115, 430 65 C 510 40, 560 75, 620 55"
-                                    stroke="#1E6F46"
-                                    strokeOpacity="0.2"
-                                    strokeWidth="2"
-                                />
-                                <path
-                                    d="M-20 135 C 150 95, 310 175, 470 120 C 530 100, 575 125, 620 110"
-                                    stroke="#1E6F46"
-                                    strokeOpacity="0.15"
+                                    d="M-20 55 C 140 25, 290 95, 460 48 C 530 28, 575 55, 620 42"
+                                    stroke="#17261E"
+                                    strokeOpacity="0.12"
                                     strokeWidth="1.5"
-                                    strokeDasharray="6 6"
                                 />
-                                {/* Cerchio Area Operativa Clean Raid */}
                                 <circle
-                                    cx="435"
+                                    cx="300"
                                     cy="108"
-                                    r="66"
-                                    fill="#D97706"
-                                    fillOpacity={selectedPin === 'raid' ? '0.18' : '0.08'}
-                                    stroke="#D97706"
-                                    strokeOpacity="0.55"
-                                    strokeWidth="2"
-                                    strokeDasharray="5 4"
+                                    r="42"
+                                    stroke="#1E6F46"
+                                    strokeOpacity="0.28"
+                                    strokeWidth="1.5"
+                                />
+                                <circle
+                                    cx="300"
+                                    cy="108"
+                                    r="78"
+                                    stroke="#1E6F46"
+                                    strokeOpacity="0.22"
+                                    strokeWidth="1.5"
+                                    strokeDasharray="5 5"
                                 />
                             </svg>
 
-                            {/* Pin 1: 1ª Scoperta attiva */}
-                            <button
-                                type="button"
-                                onClick={() => setSelectedPin('discovery')}
-                                className={`absolute top-6 left-5 z-10 inline-flex flex-col items-start transition-transform cursor-pointer ${selectedPin === 'discovery' ? 'scale-105' : 'opacity-90 hover:opacity-100'
-                                    }`}
-                            >
-                                <div
-                                    className={`bg-[#D93848] text-white border-2 rounded-xl px-2.5 py-1 shadow-md flex items-center gap-1.5 ${selectedPin === 'discovery'
-                                            ? 'border-white ring-4 ring-[#D93848]/25'
-                                            : 'border-white/85'
-                                        }`}
-                                >
-                                    <span className="text-xs">📍</span>
-                                    <div className="text-left leading-tight">
-                                        <div className="text-[8px] font-extrabold uppercase opacity-90">
-                                            1ª Scoperta • #014
-                                        </div>
-                                        <div className="text-[10.5px] font-bold">Plastica (+50 XP)</div>
-                                    </div>
+                            {/* Selettore modalità in alto */}
+                            <div className="relative z-10 flex items-center justify-between gap-2">
+                                <div className="inline-flex bg-white/95 backdrop-blur-xs border border-[#E2DDD2] rounded-2xl p-1 gap-1 shadow-2xs">
+                                    {(['discovery', 'cleanup', 'raid'] as FieldMode[]).map((modeKey) => {
+                                        const isSelected = activeMode === modeKey;
+                                        return (
+                                            <button
+                                                key={modeKey}
+                                                type="button"
+                                                onClick={() => setActiveMode(modeKey)}
+                                                className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition cursor-pointer ${isSelected
+                                                        ? 'bg-[#17261E] text-white shadow-2xs'
+                                                        : 'text-[#5C6B63] hover:text-[#17261E]'
+                                                    }`}
+                                            >
+                                                {FIELD_MODES[modeKey].label}
+                                            </button>
+                                        );
+                                    })}
                                 </div>
-                                <div className="w-2.5 h-2.5 rounded-full bg-[#D93848] border-2 border-white ml-2.5 mt-0.5" />
-                            </button>
 
-                            {/* Pin 2: Clean Raid */}
-                            <button
-                                type="button"
-                                onClick={() => setSelectedPin('raid')}
-                                className={`absolute top-12 right-5 z-10 inline-flex flex-col items-start transition-transform cursor-pointer ${selectedPin === 'raid' ? 'scale-105' : 'opacity-90 hover:opacity-100'
-                                    }`}
-                            >
-                                <div
-                                    className={`bg-[#D97706] text-white border-2 rounded-xl px-2.5 py-1 shadow-md flex items-center gap-1.5 ${selectedPin === 'raid'
-                                            ? 'border-white ring-4 ring-[#D97706]/25'
-                                            : 'border-white/85'
-                                        }`}
-                                >
-                                    <span className="text-xs">🚩</span>
-                                    <div className="text-left leading-tight">
-                                        <div className="text-[8px] font-extrabold uppercase opacity-90">
-                                            Clean Raid • Area 350m
-                                        </div>
-                                        <div className="text-[10.5px] font-bold">Validato Comune</div>
-                                    </div>
-                                </div>
-                                <div className="w-2.5 h-2.5 rounded-full bg-[#D97706] border-2 border-white ml-2.5 mt-0.5" />
-                            </button>
-
-                            {/* Pin 3: 1ª Scoperta bonificata */}
-                            <button
-                                type="button"
-                                onClick={() => setSelectedPin('cleaned')}
-                                className={`absolute bottom-6 left-8 z-10 inline-flex flex-col items-start transition-transform cursor-pointer ${selectedPin === 'cleaned' ? 'scale-105' : 'opacity-90 hover:opacity-100'
-                                    }`}
-                            >
-                                <div
-                                    className={`bg-[#1E6F46] text-white border-2 rounded-full px-3 py-1 shadow-md flex items-center gap-1.5 ${selectedPin === 'cleaned'
-                                            ? 'border-white ring-4 ring-[#1E6F46]/25'
-                                            : 'border-white/85'
-                                        }`}
-                                >
-                                    <span className="text-xs">✅</span>
-                                    <span className="text-[10px] font-bold">1ª Scoperta bonificata</span>
-                                </div>
-                                <div className="w-2.5 h-2.5 rounded-full bg-[#1E6F46] border-2 border-white ml-3 mt-0.5" />
-                            </button>
-
-                            {/* Pin 4: Clean Stop */}
-                            <button
-                                type="button"
-                                onClick={() => setSelectedPin('stop')}
-                                className={`absolute bottom-5 right-7 z-10 inline-flex flex-col items-start transition-transform cursor-pointer ${selectedPin === 'stop' ? 'scale-105' : 'opacity-90 hover:opacity-100'
-                                    }`}
-                            >
-                                <div
-                                    className={`bg-[#0284C7] text-white border-2 rounded-xl px-2.5 py-1 shadow-md flex items-center gap-1.5 ${selectedPin === 'stop'
-                                            ? 'border-white ring-4 ring-[#0284C7]/25'
-                                            : 'border-white/85'
-                                        }`}
-                                >
-                                    <span className="text-xs">💧</span>
-                                    <div className="text-left leading-tight">
-                                        <div className="text-[10px] font-bold">Clean Stop</div>
-                                        <div className="text-[8.5px] opacity-90">Fontana &amp; Raccolta</div>
-                                    </div>
-                                </div>
-                                <div className="w-2.5 h-2.5 rounded-full bg-[#0284C7] border-2 border-white ml-2.5 mt-0.5" />
-                            </button>
-                        </div>
-
-                        {/* Scheda contestuale del pin selezionato (identica allo stile RadarMap) */}
-                        <div className="p-4 sm:p-5 bg-[#FAF8F3] space-y-3">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                                <span
-                                    className={`inline-flex items-center gap-1.5 border text-[10px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full ${activePreview.badgeClass}`}
-                                >
-                                    {activePreview.badge}
-                                </span>
-                                <span className="text-[11px] font-extrabold text-[#1E6F46]">
-                                    {activePreview.xpNote}
+                                <span className="hidden sm:inline-flex bg-white/95 border border-[#E2DDD2] text-[#17261E] text-[10px] font-extrabold px-2.5 py-1 rounded-full">
+                                    {currentMode.shortTag}
                                 </span>
                             </div>
 
-                            <div>
+                            {/* Pin centrale pulsante */}
+                            <div className="relative z-10 flex flex-col items-center justify-center my-auto">
+                                <div
+                                    className={`relative flex items-center justify-center w-14 h-14 rounded-full border-2 ${currentMode.ringColor}`}
+                                >
+                                    <span
+                                        className={`absolute inset-0 rounded-full opacity-25 animate-ping ${currentMode.pinAccent}`}
+                                    />
+                                    <div
+                                        className={`relative w-10 h-10 rounded-full ${currentMode.pinAccent} text-white border-2 border-white shadow-md flex items-center justify-center`}
+                                    >
+                                        {activeMode === 'discovery' && <Camera className="w-4 h-4" />}
+                                        {activeMode === 'cleanup' && <CheckCircle2 className="w-4 h-4" />}
+                                        {activeMode === 'raid' && <Flag className="w-4 h-4" />}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Badge ricompensa in basso a sinistra */}
+                            <div className="relative z-10 flex items-center justify-between">
+                                <span className="inline-flex items-center gap-1.5 bg-[#17261E] text-white text-[10.5px] font-extrabold px-3 py-1 rounded-full shadow-xs">
+                                    <Sparkles className="w-3 h-3 text-[#FDE68A]" />
+                                    <span>{currentMode.rewardBadge}</span>
+                                </span>
+
+                                {stats && (
+                                    <span className="bg-white/95 border border-[#E2DDD2] text-[#5C6B63] text-[10.5px] font-bold px-3 py-1 rounded-full">
+                                        {stats.reportsCount} segnalazioni • {stats.cleanedCount} bonificate
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Dettaglio dinamico della modalità selezionata */}
+                        <div className="p-5 bg-[#FAF8F3] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="space-y-1">
                                 <h2 className="text-base font-extrabold text-[#17261E]">
-                                    {activePreview.title}
+                                    {currentMode.headline}
                                 </h2>
-                                <p className="text-[11px] font-semibold text-[#5C6B63] mt-0.5">
-                                    {activePreview.meta}
+                                <p className="text-xs text-[#5C6B63] leading-relaxed max-w-md">
+                                    {currentMode.subline}
                                 </p>
                             </div>
 
+                            <Link
+                                href="/login"
+                                className="shrink-0 bg-[#1E6F46] hover:bg-[#175736] text-white text-xs font-extrabold px-4 py-2.5 rounded-xl inline-flex items-center justify-center gap-1.5 transition"
+                            >
+                                <span>Inizia ora</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                            </Link>
+                        </div>
+                    </div>
+                </section>
+
+                {/* =================================================================
+            2. SIMULATORE VANTAGGI REALI & ATTESTATI
+           ================================================================= */}
+                <section className="bg-white border border-[#E2DDD2] rounded-4xl p-5 sm:p-6 shadow-[0_8px_24px_rgba(23,38,30,0.06)] space-y-5">
+                    <div className="flex items-start justify-between gap-3">
+                        <div>
+                            <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#D97706]">
+                                Valore nella vita reale
+                            </span>
+                            <h2 className="text-xl font-black text-[#17261E] mt-0.5">
+                                I tuoi XP non restano chiusi dentro il gioco
+                            </h2>
+                        </div>
+                        <div className="w-10 h-10 rounded-2xl bg-[#FEF3C7] border border-[#F59E0B]/30 text-[#D97706] flex items-center justify-center shrink-0">
+                            <Gift className="w-5 h-5" />
+                        </div>
+                    </div>
+
+                    <div className="bg-[#FAF8F3] border border-[#E2DDD2] rounded-3xl p-4 space-y-4">
+                        <div className="flex items-center justify-between gap-2">
+                            <label
+                                htmlFor="xp-simulator-slider"
+                                className="text-xs font-extrabold text-[#17261E]"
+                            >
+                                Simula le tue bonifiche mensili:
+                            </label>
+                            <span className="bg-[#17261E] text-white text-xs font-black px-3 py-1 rounded-full">
+                                {monthlyCleanups} {monthlyCleanups === 1 ? 'bonifica' : 'bonifiche'}
+                            </span>
+                        </div>
+
+                        <input
+                            id="xp-simulator-slider"
+                            type="range"
+                            min={1}
+                            max={20}
+                            value={monthlyCleanups}
+                            onChange={(e) => setMonthlyCleanups(Number(e.target.value))}
+                            className="w-full accent-[#1E6F46] cursor-pointer"
+                        />
+
+                        <div className="grid grid-cols-2 gap-2.5">
+                            <div className="bg-white border border-[#E2DDD2] rounded-2xl p-3">
+                                <div className="text-[10px] font-bold uppercase text-[#5C6B63]">
+                                    Esperienza Zaino
+                                </div>
+                                <div className="text-lg font-black text-[#1E6F46] mt-0.5">
+                                    +{simulatedXp.toLocaleString('it-IT')} XP
+                                </div>
+                            </div>
+
+                            <div className="bg-white border border-[#E2DDD2] rounded-2xl p-3">
+                                <div className="text-[10px] font-bold uppercase text-[#5C6B63]">
+                                    Profilo Passaporto
+                                </div>
+                                <div className="text-xs font-extrabold text-[#D97706] mt-1 flex items-center gap-1">
+                                    <Flame className="w-3.5 h-3.5 shrink-0" />
+                                    <span className="truncate">{explorerRank}</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="bg-[#FAF8F3] border border-[#E2DDD2] rounded-2xl p-4 space-y-1.5">
+                            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#1E6F46]">
+                                <Store className="w-4 h-4" />
+                                <span>Agevolazioni Territoriali</span>
+                            </div>
                             <p className="text-xs text-[#5C6B63] leading-relaxed">
-                                {activePreview.description}
+                                Nei Comuni aderenti gli XP possono tradursi in{' '}
+                                <strong className="text-[#17261E]">sconti in attività locali</strong> o{' '}
+                                <strong className="text-[#17261E]">agevolazioni comunali</strong>{' '}
+                                valutate insieme all&apos;Amministrazione.
+                            </p>
+                        </div>
+
+                        <div className="bg-[#FAF8F3] border border-[#E2DDD2] rounded-2xl p-4 space-y-1.5">
+                            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#D97706]">
+                                <Award className="w-4 h-4" />
+                                <span>Attestato Digitale Clean Raid</span>
+                            </div>
+                            <p className="text-xs text-[#5C6B63] leading-relaxed">
+                                Ogni <strong className="text-[#17261E]">Clean Raid svolto</strong> e
+                                validato può rilasciare un{' '}
+                                <strong className="text-[#17261E]">attestato digitale brandizzato</strong>{' '}
+                                per scuole, gruppi civici o volontariato.
                             </p>
                         </div>
                     </div>
                 </section>
 
                 {/* =================================================================
-            3. IL FLUSSO SUL CAMPO (TIMELINE VERTICALE CONTINUA)
+            3. CHIUSURA CON VALIDAZIONE COMUNI
            ================================================================= */}
-                <section className="space-y-4">
-                    <div className="px-1">
-                        <span className="text-[10px] font-extrabold uppercase tracking-widest text-[#1E6F46]">
-                            Guida Operativa
-                        </span>
-                        <h2 className="text-lg font-extrabold text-[#17261E]">
-                            Come funziona Eco-Radar sul campo
-                        </h2>
-                    </div>
-
-                    <div className="relative pl-7 space-y-5 before:content-[''] before:absolute before:left-3 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#E2DDD2]">
-                        {/* Step 1 */}
-                        <div className="relative">
-                            <span className="absolute -left-7 top-0.5 w-6 h-6 rounded-full bg-[#D93848] text-white text-xs font-black flex items-center justify-center shadow-2xs">
-                                1
-                            </span>
-                            <div className="space-y-1">
-                                <div className="flex items-center gap-2">
-                                    <Camera className="w-4 h-4 text-[#D93848]" />
-                                    <h3 className="text-sm font-extrabold text-[#17261E]">
-                                        Scanner AI &amp; Segnalazione
-                                    </h3>
-                                </div>
-                                <p className="text-xs text-[#5C6B63] leading-relaxed">
-                                    Scatta una foto al rifiuto: l&apos;AI riconosce la <strong>Specie</strong>{' '}
-                                    tra le 101 voci del catalogo (incluso il reperto fuori catalogo{' '}
-                                    <strong>#101</strong>), registra la posizione GPS e aggiunge{' '}
-                                    <strong>Esperienza zaino (XP)</strong> e <strong>Serie attiva</strong>.
-                                </p>
-                            </div>
+                <section className="bg-[#17261E] text-[#FAF8F3] rounded-4xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md">
+                    <div className="space-y-1.5">
+                        <div className="inline-flex items-center gap-1.5 text-[10.5px] font-extrabold uppercase tracking-wider text-[#FDE68A]">
+                            <ShieldCheck className="w-4 h-4" />
+                            <span>Collaborazione con i Comuni</span>
                         </div>
-
-                        {/* Step 2 */}
-                        <div className="relative">
-                            <span className="absolute -left-7 top-0.5 w-6 h-6 rounded-full bg-[#1E6F46] text-white text-xs font-black flex items-center justify-center shadow-2xs">
-                                2
-                            </span>
-                            <div className="space-y-1">
-                                <div className="flex items-center gap-2">
-                                    <CheckCircle2 className="w-4 h-4 text-[#1E6F46]" />
-                                    <h3 className="text-sm font-extrabold text-[#17261E]">
-                                        Eco-Dex &amp; Verifica pulizia sul posto
-                                    </h3>
-                                </div>
-                                <p className="text-xs text-[#5C6B63] leading-relaxed">
-                                    Ogni specie catalogata sblocca la sua scheda nell&apos;
-                                    <strong>Eco-Dex</strong>. Raggiungendo il punto segnalato (entro 60m) e
-                                    scattando la foto dell&apos;area ripulita ottieni{' '}
-                                    <strong>+100 XP</strong> di bonifica verificata.
-                                </p>
-                            </div>
-                        </div>
-
-                        {/* Step 3 */}
-                        <div className="relative">
-                            <span className="absolute -left-7 top-0.5 w-6 h-6 rounded-full bg-[#D97706] text-white text-xs font-black flex items-center justify-center shadow-2xs">
-                                3
-                            </span>
-                            <div className="space-y-1">
-                                <div className="flex items-center gap-2">
-                                    <Flag className="w-4 h-4 text-[#D97706]" />
-                                    <h3 className="text-sm font-extrabold text-[#17261E]">
-                                        Clean Raid su Area Vasta &amp; Validazione Comune
-                                    </h3>
-                                </div>
-                                <p className="text-xs text-[#5C6B63] leading-relaxed">
-                                    Partendo da una segnalazione attiva, imposta un&apos;
-                                    <strong>Area operativa</strong> da 50m a 1 km. Dopo l&apos;approvazione
-                                    del Comune, gli Esploratori si iscrivono e alla chiusura ricevono XP e il
-                                    distintivo <strong>Raid Svolti</strong> nel Profilo.
-                                </p>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                {/* =================================================================
-            4. RIEPILOGO ELEMENTI DELL'ECOSISTEMA (GRIGLIA COMPATTA)
-           ================================================================= */}
-                <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                    <div className="bg-white border border-[#E2DDD2] rounded-2xl p-3 space-y-1">
-                        <BookOpen className="w-4 h-4 text-[#1E6F46]" />
-                        <div className="text-xs font-extrabold text-[#17261E]">101 Specie</div>
-                        <div className="text-[10.5px] text-[#5C6B63]">Catalogo Eco-Dex</div>
-                    </div>
-
-                    <div className="bg-white border border-[#E2DDD2] rounded-2xl p-3 space-y-1">
-                        <Maximize2 className="w-4 h-4 text-[#D97706]" />
-                        <div className="text-xs font-extrabold text-[#17261E]">50m – 1 km</div>
-                        <div className="text-[10.5px] text-[#5C6B63]">Area Clean Raid</div>
-                    </div>
-
-                    <div className="bg-white border border-[#E2DDD2] rounded-2xl p-3 space-y-1">
-                        <Flame className="w-4 h-4 text-[#D93848]" />
-                        <div className="text-xs font-extrabold text-[#17261E]">Gradi &amp; Toppe</div>
-                        <div className="text-[10.5px] text-[#5C6B63]">Passaporto &amp; XP</div>
-                    </div>
-
-                    <div className="bg-white border border-[#E2DDD2] rounded-2xl p-3 space-y-1">
-                        <Droplets className="w-4 h-4 text-[#0284C7]" />
-                        <div className="text-xs font-extrabold text-[#17261E]">Clean Stop</div>
-                        <div className="text-[10.5px] text-[#5C6B63]">Acqua &amp; Raccolta</div>
-                    </div>
-                </section>
-
-                {/* =================================================================
-            5. CHIUSURA CON INVITO ALLA SPEDIZIONE
-           ================================================================= */}
-                <section className="bg-[#E6F4EC] border border-[#1E6F46]/30 rounded-3xl p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                    <div className="space-y-1">
-                        <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-[#1E6F46]">
-                            <Trophy className="w-4 h-4" />
-                            <span>Passaporto Spedizione Gratuito</span>
-                        </div>
-                        <h3 className="text-base font-extrabold text-[#17261E]">
-                            Inizia a catalogare il tuo territorio
+                        <h3 className="text-lg font-black leading-snug">
+                            Pronto a mappare e bonificare la tua zona?
                         </h3>
-                        <p className="text-xs text-[#5C6B63]">
-                            Registrati per salvare le scoperte nell&apos;Eco-Dex e partecipare ai Clean
-                            Raid.
+                        <p className="text-xs text-[#E2DDD2]/85 leading-relaxed">
+                            Entra nella mappa ospite per vedere i punti attivi oppure crea il tuo
+                            Passaporto Spedizione.
                         </p>
                     </div>
 
-                    <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
+                    <div className="flex items-center gap-2 shrink-0">
+                        <button
+                            type="button"
+                            onClick={onExploreMapGuest}
+                            className="bg-white/10 hover:bg-white/15 text-white border border-white/20 font-extrabold text-xs px-4 py-3 rounded-2xl cursor-pointer transition"
+                        >
+                            Mappa Live
+                        </button>
                         <Link
                             href="/login"
-                            className="flex-1 sm:flex-initial bg-[#1E6F46] hover:bg-[#175736] text-white font-extrabold text-xs px-5 py-3 rounded-2xl text-center transition"
+                            className="bg-[#1E6F46] hover:bg-[#175736] text-white font-extrabold text-xs px-5 py-3 rounded-2xl inline-flex items-center gap-1.5 transition"
                         >
-                            Inizia Ora
+                            <Trophy className="w-4 h-4 text-[#FDE68A]" />
+                            <span>Inizia Ora</span>
                         </Link>
                     </div>
                 </section>

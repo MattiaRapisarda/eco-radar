@@ -1,17 +1,15 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { computeUpdatedStreak } from '@/lib/gamification';
 
-const MAX_DISTANCE_METERS = 60;
-const STORAGE_BUCKET = 'reports';
+const CLEAN_VERIFICATION_RADIUS_METERS = 25;
 
-function calculateDistanceMeters(
+function getDistanceMeters(
     lat1: number,
     lon1: number,
     lat2: number,
     lon2: number
 ): number {
-    const R = 6371e3; // Raggio terrestre in metri
+    const R = 6371e3;
     const phi1 = (lat1 * Math.PI) / 180;
     const phi2 = (lat2 * Math.PI) / 180;
     const deltaPhi = ((lat2 - lat1) * Math.PI) / 180;
@@ -24,43 +22,41 @@ function calculateDistanceMeters(
         Math.sin(deltaLambda / 2) *
         Math.sin(deltaLambda / 2);
 
-    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
+    return R * (2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
-export async function POST(request: Request) {
+export async function POST(req: NextRequest) {
     try {
         const supabase = await createClient();
+
         const {
             data: { user },
-            error: authError,
         } = await supabase.auth.getUser();
 
-        if (authError || !user) {
-            return NextResponse.json({ error: 'Devi accedere per registrare una bonifica.' }, { status: 401 });
+        if (!user) {
+            return NextResponse.json({ error: 'Non autenticato.' }, { status: 401 });
         }
 
-        const formData = await request.formData();
-        const reportId = formData.get('reportId') as string | null;
-        const latRaw = formData.get('lat') as string | null;
-        const lngRaw = formData.get('lng') as string | null;
-        const photo = formData.get('photo') as File | null;
+        const formData = await req.formData();
+        const reportId = String(formData.get('reportId') || '').trim();
+        const lat = Number(formData.get('lat'));
+        const lng = Number(formData.get('lng'));
+        const photo = formData.get('photo');
 
-        if (!reportId || !latRaw || !lngRaw || !photo) {
+        if (!reportId || Number.isNaN(lat) || Number.isNaN(lng)) {
             return NextResponse.json(
-                { error: 'Foto dal vivo e posizione GPS sono obbligatorie.' },
+                { error: 'Dati di verifica mancanti o non validi.' },
                 { status: 400 }
             );
         }
 
-        const userLat = parseFloat(latRaw);
-        const userLng = parseFloat(lngRaw);
-
-        if (Number.isNaN(userLat) || Number.isNaN(userLng)) {
-            return NextResponse.json({ error: 'Coordinate GPS non valide.' }, { status: 400 });
+        if (!(photo instanceof File) || photo.size === 0) {
+            return NextResponse.json(
+                { error: 'È richiesta una foto dell’area ripulita.' },
+                { status: 400 }
+            );
         }
 
-        // 1. Recupera la segnalazione originale
         const { data: report, error: reportError } = await supabase
             .from('trash_reports')
             .select('id, lat, lng, status')
@@ -68,35 +64,38 @@ export async function POST(request: Request) {
             .single();
 
         if (reportError || !report) {
-            return NextResponse.json({ error: 'Segnalazione non trovata.' }, { status: 404 });
+            return NextResponse.json(
+                { error: 'Segnalazione non trovata.' },
+                { status: 404 }
+            );
         }
 
         if (report.status === 'cleaned') {
             return NextResponse.json(
-                { error: 'Questa zona risulta già bonificata.' },
+                { error: 'Questa segnalazione risulta già bonificata.' },
                 { status: 409 }
             );
         }
 
-        // 2. Verifica Geofencing GPS (entro 60 metri)
-        const distance = calculateDistanceMeters(report.lat, report.lng, userLat, userLng);
-        if (distance > MAX_DISTANCE_METERS) {
+        const distance = Math.round(
+            getDistanceMeters(report.lat, report.lng, lat, lng)
+        );
+
+        if (distance > CLEAN_VERIFICATION_RADIUS_METERS) {
             return NextResponse.json(
                 {
-                    error: `Sei a circa ${Math.round(distance)}m dal punto segnalato. Avvicinati entro ${MAX_DISTANCE_METERS}m per confermare la pulizia.`,
+                    error: `Sei a ${distance}m dal punto segnalato. Avvicinati entro ${CLEAN_VERIFICATION_RADIUS_METERS}m per verificare la pulizia.`,
                 },
-                { status: 403 }
+                { status: 400 }
             );
         }
 
-        // 3. Upload foto di prova su Supabase Storage
-        const fileExt = photo.name.split('.').pop() || 'jpg';
-        const filePath = `cleaned/${reportId}-${user.id}-${Date.now()}.${fileExt}`;
-        const arrayBuffer = await photo.arrayBuffer();
+        const ext = (photo.name.split('.').pop() || 'jpg').toLowerCase();
+        const filePath = `cleaned/${report.id}/${user.id}-${Date.now()}.${ext}`;
 
         const { error: uploadError } = await supabase.storage
-            .from(STORAGE_BUCKET)
-            .upload(filePath, arrayBuffer, {
+            .from('trash-photos')
+            .upload(filePath, photo, {
                 contentType: photo.type || 'image/jpeg',
                 upsert: false,
             });
@@ -108,56 +107,53 @@ export async function POST(request: Request) {
             );
         }
 
-        const { data: publicUrlData } = supabase.storage
-            .from(STORAGE_BUCKET)
-            .getPublicUrl(filePath);
+        const {
+            data: { publicUrl },
+        } = supabase.storage.from('trash-photos').getPublicUrl(filePath);
 
-        const cleanedPhotoUrl = publicUrlData.publicUrl;
-        const nowIso = new Date().toISOString();
+        const cleanedAt = new Date().toISOString();
 
-        // 4. Aggiorna subito lo stato a 'cleaned'
         const { error: updateReportError } = await supabase
             .from('trash_reports')
             .update({
                 status: 'cleaned',
-                cleaned_at: nowIso,
+                cleaned_at: cleanedAt,
+                cleaned_photo_url: publicUrl,
                 cleaned_by: user.id,
-                cleaned_photo_url: cleanedPhotoUrl,
             })
-            .eq('id', reportId);
+            .eq('id', report.id)
+            .eq('status', 'open');
 
         if (updateReportError) {
-            return NextResponse.json({ error: updateReportError.message }, { status: 500 });
+            return NextResponse.json(
+                { error: `Errore aggiornamento segnalazione: ${updateReportError.message}` },
+                { status: 500 }
+            );
         }
 
-        // 5. Accredita XP, Eco-Punti e aggiorna Streak
-        const { data: prof } = await supabase
+        const { data: profile } = await supabase
             .from('profiles')
-            .select('xp, eco_points, streak_days, last_activity_date')
+            .select('total_xp')
             .eq('id', user.id)
             .single();
 
-        if (prof) {
-            const streakUpdate = computeUpdatedStreak(prof.streak_days, prof.last_activity_date);
-            await supabase
-                .from('profiles')
-                .update({
-                    xp: (prof.xp ?? 0) + 100,
-                    eco_points: (prof.eco_points ?? 0) + 20,
-                    streak_days: streakUpdate.streak_days,
-                    last_activity_date: streakUpdate.last_activity_date,
-                })
-                .eq('id', user.id);
-        }
+        const nextXp = (profile?.total_xp ?? 0) + 100;
+
+        await supabase
+            .from('profiles')
+            .update({ total_xp: nextXp })
+            .eq('id', user.id);
 
         return NextResponse.json({
-            success: true,
-            cleaned_at: nowIso,
-            cleaned_photo_url: cleanedPhotoUrl,
+            ok: true,
+            cleaned_at: cleanedAt,
+            cleaned_photo_url: publicUrl,
+            xp_awarded: 100,
+            total_xp: nextXp,
         });
-    } catch (err) {
+    } catch {
         return NextResponse.json(
-            { error: err instanceof Error ? err.message : 'Errore imprevisto del server.' },
+            { error: 'Errore interno durante la verifica della bonifica.' },
             { status: 500 }
         );
     }

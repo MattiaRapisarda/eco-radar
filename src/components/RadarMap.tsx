@@ -38,6 +38,8 @@ import {
     UserCheck,
 } from 'lucide-react';
 
+const CLEAN_VERIFICATION_RADIUS_METERS = 25;
+
 interface ExtendedCleanRaid extends CleanRaid {
     radius_meters?: number | null;
     linked_report_ids?: string[] | null;
@@ -287,16 +289,15 @@ export function RadarMap({
         cleanStops: true,
     });
 
-    // Modale verifica pulizia
     const [cleanModalOpen, setCleanModalOpen] = useState(false);
     const [capturedFile, setCapturedFile] = useState<File | null>(null);
     const [capturedPreview, setCapturedPreview] = useState<string | null>(null);
     const [liveGps, setLiveGps] = useState<[number, number] | null>(null);
+    const [gpsAccuracy, setGpsAccuracy] = useState<number | null>(null);
     const [gpsLoading, setGpsLoading] = useState(false);
     const [submittingClean, setSubmittingClean] = useState(false);
     const [cleanError, setCleanError] = useState<string | null>(null);
 
-    // Gestione Clean Stop (solo per municipality / admin)
     const [placingStopMode, setPlacingStopMode] = useState(false);
     const [stopModalOpen, setStopModalOpen] = useState(false);
     const [stopName, setStopName] = useState('');
@@ -404,15 +405,6 @@ export function RadarMap({
         setCleanModalOpen(false);
     };
 
-    const openCleanVerification = () => {
-        if (!currentUserId) return;
-        setCapturedFile(null);
-        setCapturedPreview(null);
-        setCleanError(null);
-        setCleanModalOpen(true);
-        refreshLiveGps();
-    };
-
     const refreshLiveGps = () => {
         if (!('geolocation' in navigator)) {
             setCleanError('Geolocalizzazione non supportata da questo browser.');
@@ -427,6 +419,11 @@ export function RadarMap({
                     pos.coords.longitude,
                 ];
                 setLiveGps(coords);
+                setGpsAccuracy(
+                    typeof pos.coords.accuracy === 'number'
+                        ? Math.round(pos.coords.accuracy)
+                        : null
+                );
                 setUserPos(coords);
                 setGpsLoading(false);
             },
@@ -438,6 +435,16 @@ export function RadarMap({
             },
             { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
         );
+    };
+
+    const openCleanVerification = () => {
+        if (!currentUserId) return;
+        setCapturedFile(null);
+        setCapturedPreview(null);
+        setGpsAccuracy(null);
+        setCleanError(null);
+        setCleanModalOpen(true);
+        refreshLiveGps();
     };
 
     const handleCameraCapture = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -551,7 +558,9 @@ export function RadarMap({
             )
             : null;
 
-    const isWithinRange = distanceToTarget !== null && distanceToTarget <= 60;
+    const isWithinRange =
+        distanceToTarget !== null &&
+        distanceToTarget <= CLEAN_VERIFICATION_RADIUS_METERS;
 
     if (!isMounted) {
         return (
@@ -567,7 +576,6 @@ export function RadarMap({
 
     return (
         <div className="relative w-full h-[calc(100vh-64px)]">
-            {/* Banner guida quando si posiziona un nuovo Clean Stop sulla mappa */}
             {placingStopMode && (
                 <div className="fixed top-18 left-4 right-4 z-950 max-w-md mx-auto bg-[#0284C7] text-white rounded-2xl px-4 py-2.5 shadow-xl flex items-center justify-between gap-2 text-xs font-bold">
                     <span>Tocca il punto esatto sulla mappa per posizionare il Clean Stop</span>
@@ -581,7 +589,6 @@ export function RadarMap({
                 </div>
             )}
 
-            {/* Pulsante Admin per aggiungere un Clean Stop */}
             {isMunicipalityAdmin &&
                 !placingStopMode &&
                 !selectedReport &&
@@ -622,7 +629,6 @@ export function RadarMap({
                     url="https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}"
                 />
 
-                {/* Perimetro dell'area vasta del Clean Raid selezionato */}
                 {selectedRaid && (
                     <Circle
                         center={[selectedRaid.lat, selectedRaid.lng]}
@@ -638,10 +644,8 @@ export function RadarMap({
                     />
                 )}
 
-                {/* Posizione utente */}
                 {userPos && <Marker position={userPos} icon={userCompassIcon} />}
 
-                {/* Pin Prima Scoperta per ciascun genere di rifiuto */}
                 {visibleReports.map((rep) => {
                     const isCleaned = rep.status === 'cleaned';
                     const speciesName = rep.codex_species?.name || rep.species_id;
@@ -673,7 +677,6 @@ export function RadarMap({
                     );
                 })}
 
-                {/* Clean Stop */}
                 {visibleStops.map((stop) => (
                     <Marker
                         key={stop.id}
@@ -689,7 +692,6 @@ export function RadarMap({
                     />
                 ))}
 
-                {/* Clean Raid */}
                 {visibleRaids.map((raid) => {
                     const completed = isRaidCompleted(raid.status);
                     return (
@@ -725,7 +727,6 @@ export function RadarMap({
                 <RecenterButton position={userPos} />
             </MapContainer>
 
-            {/* Legenda interattiva con toggle per ciascun livello */}
             {!selectedReport && !selectedRaid && !selectedStop && (
                 <div className="fixed bottom-24 left-4 z-900 bg-[#FAF8F3]/95 backdrop-blur-md border border-[#E2DDD2] rounded-2xl px-3.5 py-2.5 text-[11px] font-medium text-[#17261E] shadow-md space-y-1.5 min-w-55">
                     <div className="flex items-center justify-between pb-1 border-b border-[#E2DDD2]/80">
@@ -742,7 +743,6 @@ export function RadarMap({
                         </button>
                     </div>
 
-                    {/* Filtro Community vs Solo le mie scoperte (visibile agli Esploratori loggati) */}
                     {currentUserId && (
                         <button
                             type="button"
@@ -874,7 +874,6 @@ export function RadarMap({
                 </div>
             )}
 
-            {/* Scheda Prima Scoperta Genere */}
             {selectedReport && (
                 <div className="fixed bottom-20 left-0 right-0 z-950 px-3">
                     <div className="max-w-md mx-auto bg-[#FAF8F3] border border-[#E2DDD2] rounded-3xl p-4 shadow-[0_12px_32px_rgba(23,38,30,0.22)] space-y-3">
@@ -1040,7 +1039,6 @@ export function RadarMap({
                 </div>
             )}
 
-            {/* Modale Verifica Sicurezza */}
             {cleanModalOpen && selectedReport && currentUserId && (
                 <div className="fixed inset-0 z-1000 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
                     <div className="max-w-sm w-full bg-[#FAF8F3] border border-[#E2DDD2] rounded-3xl p-5 shadow-2xl space-y-4">
@@ -1074,10 +1072,19 @@ export function RadarMap({
                                     {gpsLoading ? (
                                         <span className="font-bold">Rilevamento GPS in corso...</span>
                                     ) : distanceToTarget !== null ? (
-                                        <span className="font-bold">
-                                            Distanza dal punto: {distanceToTarget}m{' '}
-                                            {isWithinRange ? '(Nel raggio valido)' : '(Max 60m)'}
-                                        </span>
+                                        <div>
+                                            <span className="font-bold">
+                                                Distanza dal punto: {distanceToTarget}m{' '}
+                                                {isWithinRange
+                                                    ? '(Nel raggio valido)'
+                                                    : `(Max ${CLEAN_VERIFICATION_RADIUS_METERS}m)`}
+                                            </span>
+                                            {gpsAccuracy !== null && (
+                                                <div className="text-[10px] opacity-80">
+                                                    Precisione GPS: ±{gpsAccuracy}m
+                                                </div>
+                                            )}
+                                        </div>
                                     ) : (
                                         <span className="font-bold">Posizione GPS non rilevata</span>
                                     )}
@@ -1161,7 +1168,6 @@ export function RadarMap({
                 </div>
             )}
 
-            {/* Scheda Clean Raid (Svolto o In Organizzazione + Perimetro Area Vasta) */}
             {selectedRaid && (
                 <div className="fixed bottom-20 left-0 right-0 z-950 px-3">
                     <div className="max-w-md mx-auto bg-[#FAF8F3] border border-[#D97706]/50 rounded-3xl p-4 shadow-[0_12px_32px_rgba(23,38,30,0.22)] space-y-3">
@@ -1256,7 +1262,6 @@ export function RadarMap({
                 </div>
             )}
 
-            {/* Scheda Clean Stop */}
             {selectedStop && (
                 <div className="fixed bottom-20 left-0 right-0 z-950 px-3">
                     <div className="max-w-md mx-auto bg-[#FAF8F3] border border-[#0284C7]/40 rounded-3xl p-4 shadow-[0_12px_32px_rgba(23,38,30,0.22)] flex justify-between items-center gap-3">
@@ -1299,7 +1304,6 @@ export function RadarMap({
                 </div>
             )}
 
-            {/* Modale Creazione Clean Stop (per municipality / admin) */}
             {stopModalOpen && isMunicipalityAdmin && (
                 <div
                     className="fixed inset-0 z-1000 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4"
